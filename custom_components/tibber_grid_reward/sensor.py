@@ -18,7 +18,7 @@ from homeassistant.util import dt as dt_util
 from .const import DOMAIN
 from .coordinator import TibberBatteryDataCoordinator
 from .public_client import TibberPublicAPI
-from .vehicle_rewards import TibberVehicleRewardCoordinator
+from .vehicle_rewards import TibberVehicleRewardCoordinator, VehicleTodayRewards
 
 _LOGGER = logging.getLogger(__name__)
 
@@ -78,6 +78,13 @@ BATTERY_VALUE_ITEM_SENSORS: tuple[BatteryValueItemSensorEntityDescription, ...] 
 VEHICLE_GRID_REWARD_SENSOR_DESCRIPTION = SensorEntityDescription(
     key="grid_rewards_last_session",
     name="Grid Rewards Last Session",
+    device_class=SensorDeviceClass.MONETARY,
+    icon="mdi:transmission-tower",
+)
+
+VEHICLE_GRID_REWARD_TODAY_SENSOR_DESCRIPTION = SensorEntityDescription(
+    key="grid_rewards_today",
+    name="Grid Rewards Today",
     device_class=SensorDeviceClass.MONETARY,
     icon="mdi:transmission-tower",
 )
@@ -268,11 +275,14 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
                 "vehicle_reward_coordinators", {}
             )
             if vehicle_id not in reward_coordinators:
+                today_rewards = VehicleTodayRewards(hass, vehicle_id)
+                await today_rewards.async_load()
                 reward_coordinator = TibberVehicleRewardCoordinator(
                     hass,
                     api,
                     config_entry.data["home_id"],
                     vehicle_id,
+                    today_rewards,
                     config_entry=config_entry,
                 )
                 reward_coordinators[vehicle_id] = reward_coordinator
@@ -288,6 +298,14 @@ async def async_setup_entry(hass, config_entry, async_add_entities):
                     config_entry.entry_id,
                     device,
                     VEHICLE_GRID_REWARD_SENSOR_DESCRIPTION,
+                )
+            )
+            sensors.append(
+                VehicleGridRewardTodaySensor(
+                    reward_coordinator,
+                    config_entry.entry_id,
+                    device,
+                    VEHICLE_GRID_REWARD_TODAY_SENSOR_DESCRIPTION,
                 )
             )
             if (
@@ -568,6 +586,29 @@ class VehicleGridRewardSensor(
             "session_started_at": charging.get("sessionStartedAt"),
             "periods": periods,
         }
+
+
+class VehicleGridRewardTodaySensor(VehicleGridRewardSensor):
+    """Grid Rewards a vehicle earned today.
+
+    Sums the rewards of the charging periods that started today, including
+    those of sessions that ended earlier today (kept in a small store).
+    """
+
+    @property
+    def native_value(self) -> float:
+        """Return today's Grid Rewards."""
+        return self.coordinator.today.total
+
+    @property
+    def native_unit_of_measurement(self) -> str | None:
+        """Return currency unit, also before Tibber has answered."""
+        return super().native_unit_of_measurement or self.coordinator.today.currency
+
+    @property
+    def extra_state_attributes(self) -> None:
+        """The session details are on the Last Session sensor."""
+        return None
 
 
 class BatteryActivitySensor(
