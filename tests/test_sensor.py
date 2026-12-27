@@ -508,12 +508,8 @@ async def test_vehicle_battery_sensor_manager_offline_adds_nothing(mock_api):
     async_add_entities.assert_not_called()
 
 
-@patch("custom_components.tibber_grid_reward.vehicle_rewards.Store")
-async def test_vehicle_battery_sensor_setup(
-    mock_store_cls, mock_api, mock_hass, mock_config_entry
-):
+async def test_vehicle_battery_sensor_setup(mock_api, mock_hass, mock_config_entry):
     """Test setup of VehicleBatterySensor in async_setup_entry."""
-    mock_store_cls.return_value.async_load = AsyncMock(return_value=None)
     mock_api.execute_query_blocks = AsyncMock(
         return_value={
             "vehicle_charging": {
@@ -547,11 +543,9 @@ async def test_vehicle_battery_sensor_setup(
         e for e in added_entities if isinstance(e, VehicleGridRewardSensor)
     ]
     assert [e.unique_id for e in reward_sensors] == [
-        "vehicle1_grid_rewards_today",
-        "vehicle1_grid_rewards_week",
-        "vehicle1_grid_rewards_month",
+        "vehicle1_grid_rewards_last_session"
     ]
-    assert reward_sensors[0].name == "My Car Grid Rewards Today"
+    assert reward_sensors[0].name == "My Car Grid Rewards Last Session"
     assert reward_sensors[0].native_unit_of_measurement == "EUR"
     assert reward_sensors[0].native_value == 0
     assert (
